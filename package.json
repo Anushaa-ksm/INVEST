@@ -1,0 +1,13 @@
+{
+  "name": "investin",
+  "version": "1.0.0",
+  "description": "InvestIn - MERN Stack Investment Analytics Platform",
+  "scripts": {
+    "install-all": "cd backend && npm install && cd ../frontend && npm install",
+    "start-backend": "cd backend && npm start",
+    "start-frontend": "cd frontend && npm start",
+    "dev-backend": "cd backend && npm run dev"
+  },
+  "author": "InvestIn",
+  "license": "MIT"
+}

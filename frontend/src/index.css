@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans bg-dark-900 text-white;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 px-6 rounded-xl transition-all duration-200 shadow-lg shadow-primary-900/40 hover:shadow-primary-700/50;
+  }
+  .btn-secondary {
+    @apply bg-dark-700 hover:bg-dark-600 text-white font-semibold py-2.5 px-6 rounded-xl border border-dark-500 hover:border-primary-600 transition-all duration-200;
+  }
+  .card {
+    @apply bg-dark-800 rounded-2xl border border-dark-600 p-6;
+  }
+  .card-purple {
+    @apply bg-gradient-to-br from-primary-950 to-dark-800 rounded-2xl border border-primary-800/40 p-6;
+  }
+  .input-field {
+    @apply w-full px-4 py-3 rounded-xl border border-dark-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all bg-dark-700 text-white placeholder-dark-300;
+  }
+  .label {
+    @apply block text-sm font-semibold text-dark-200 mb-1.5;
+  }
+  .badge-buy {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-green-900/60 text-green-400 border border-green-700/40;
+  }
+  .badge-wait {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-yellow-900/60 text-yellow-400 border border-yellow-700/40;
+  }
+  .badge-sell {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-red-900/60 text-red-400 border border-red-700/40;
+  }
+  .badge-invested {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-primary-900/60 text-primary-300 border border-primary-700/40;
+  }
+  .badge-analyzed {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-dark-600 text-dark-200 border border-dark-500;
+  }
+  .glass {
+    @apply bg-white/5 backdrop-blur-md border border-white/10;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: #111111; }
+::-webkit-scrollbar-thumb { background: #6d28d9; border-radius: 3px; }
+
+/* Chatbot typing animation */
+@keyframes blink { 0%, 80%, 100% { opacity: 0; } 40% { opacity: 1; } }
+.typing-dot { animation: blink 1.4s infinite ease-in-out; }
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+/* Glow effects */
+.glow-purple { box-shadow: 0 0 24px rgba(124, 58, 237, 0.3); }
+.glow-gold { box-shadow: 0 0 24px rgba(245, 158, 11, 0.25); }
