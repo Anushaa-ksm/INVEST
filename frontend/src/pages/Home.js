@@ -33,7 +33,7 @@ const Home = () => (
           Invest Smarter,<br /><span className="text-primary-400">Grow Faster</span>
         </h1>
         <p className="text-lg text-dark-300 max-w-2xl mx-auto mb-8 leading-relaxed">
-          InvestIn uses real market data to predict future investment returns across real estate and gold. Make data-driven decisions with confidence.
+          InvestWise uses real market data to predict future investment returns across real estate and gold. Make data-driven decisions with confidence.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <Link to="/signup" className="btn-primary py-3 px-8 text-base">Start Investing Free →</Link>
@@ -58,10 +58,10 @@ const Home = () => (
     <section id="about" className="py-20 px-4">
       <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-12 items-center">
         <div>
-          <span className="text-primary-400 font-semibold text-sm uppercase tracking-widest">About InvestIn</span>
+          <span className="text-primary-400 font-semibold text-sm uppercase tracking-widest">About InvestWise</span>
           <h2 className="font-display text-4xl font-bold text-white mt-2 mb-4">Your Data-Driven Investment Advisor</h2>
           <p className="text-dark-300 leading-relaxed mb-4">
-            InvestIn combines real estate datasets from Chennai's property market and decade-long gold price history to give you accurate, unbiased predictions.
+            InvestWise combines real estate datasets from Chennai's property market and decade-long gold price history to give you accurate, unbiased predictions.
           </p>
           <p className="text-dark-300 leading-relaxed mb-6">
             Our AI chatbot gives real-time investment advice, while our analytics engine scores locations and delivers clear buy/wait/sell recommendations with full explanations.
@@ -104,7 +104,7 @@ const Home = () => (
     <section className="py-20 px-4" style={{background: 'radial-gradient(ellipse at 50% 100%, #2e1065 0%, #0a0a0a 60%)'}}>
       <div className="max-w-2xl mx-auto text-center">
         <h2 className="font-display text-4xl font-bold text-white mb-4">Ready to grow your wealth?</h2>
-        <p className="text-dark-300 mb-8">Join InvestIn and start making smarter investment decisions today.</p>
+        <p className="text-dark-300 mb-8">Join InvestWise and start making smarter investment decisions today.</p>
         <Link to="/signup" className="btn-primary py-3 px-8 text-base inline-block">Create Free Account →</Link>
       </div>
     </section>
@@ -112,11 +112,11 @@ const Home = () => (
     <footer className="bg-dark-900 border-t border-dark-700 py-8 px-4 text-center text-sm text-dark-400">
       <div className="flex items-center justify-center gap-2 mb-2">
         <div className="w-6 h-6 bg-gradient-to-br from-primary-500 to-primary-700 rounded flex items-center justify-center">
-          <span className="text-white text-xs font-bold">II</span>
+          <span className="text-white text-xs font-bold">IW</span>
         </div>
-        <span className="font-display text-white font-semibold">InvestIn</span>
+        <span className="font-display text-white font-semibold">InvestWise</span>
       </div>
-      <p>© 2024 InvestIn. Smart Investment Analytics Platform.</p>
+      <p>© 2024 InvestWise. Smart Investment Analytics Platform.</p>
     </footer>
   </div>
 );

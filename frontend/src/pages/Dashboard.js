@@ -45,7 +45,7 @@ const Dashboard = () => {
         <div className="mb-8 card-purple">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <p className="text-primary-400 text-sm font-medium mb-1">InvestIn Dashboard</p>
+              <p className="text-primary-400 text-sm font-medium mb-1">InvestWise Dashboard</p>
               <h1 className="font-display text-3xl font-bold text-white">
                 {greeting()}, <span className="text-primary-300">{user?.name?.split(' ')[0]}</span> 👋
               </h1>

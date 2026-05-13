@@ -1,18 +1,27 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, BarChart, Bar, Legend
 } from 'recharts';
 import Navbar from '../components/Navbar';
 
 const recMeta = {
-  buy:      { label: 'Good Time to Buy', color: 'text-green-400', bg: 'bg-green-900/20 border-green-700/40', icon: '📈' },
-  wait:     { label: 'Wait / SIP Mode',  color: 'text-yellow-400', bg: 'bg-yellow-900/20 border-yellow-700/40', icon: '⏳' },
-  avoid:    { label: 'Avoid for Now',    color: 'text-red-400',    bg: 'bg-red-900/20 border-red-700/40',      icon: '🚫' },
-  hold:     { label: 'Hold — Strong Growth', color: 'text-blue-400', bg: 'bg-blue-900/20 border-blue-700/40', icon: '🛡️' },
-  sell:     { label: 'Consider Selling', color: 'text-orange-400', bg: 'bg-orange-900/20 border-orange-700/40', icon: '💸' },
-  sell_now: { label: 'Sell Now',         color: 'text-red-400',    bg: 'bg-red-900/20 border-red-700/40',      icon: '⚠️' },
+  'STRONG BUY': { color: 'text-green-400', bg: 'bg-green-900/20 border-green-500/50', icon: '🚀' },
+  'BUY': { color: 'text-green-400', bg: 'bg-green-900/20 border-green-500/50', icon: '📈' },
+  'HOLD': { color: 'text-blue-400', bg: 'bg-blue-900/20 border-blue-500/50', icon: '🛡️' },
+  'WAIT': { color: 'text-yellow-400', bg: 'bg-yellow-900/20 border-yellow-500/50', icon: '⏳' },
+  'SELL': { color: 'text-orange-400', bg: 'bg-orange-900/20 border-orange-500/50', icon: '⚠️' },
+  'STRONG SELL': { color: 'text-red-400', bg: 'bg-red-900/20 border-red-500/50', icon: '🚨' },
+};
+
+const formatINR = (value) => {
+  if (value === undefined || value === null) return '0';
+  const val = Number(value);
+  if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)}Cr`;
+  if (val >= 100000) return `₹${(val / 100000).toFixed(2)}L`;
+  if (val >= 1000) return `₹${(val / 1000).toFixed(2)}K`;
+  return `₹${val.toFixed(0)}`;
 };
 
 const StepBar = ({ step }) => {
@@ -67,12 +76,17 @@ const Gold = () => {
     if (!result) return;
     setSaving(true);
     try {
+      let recStr = 'wait';
+      if (result.actionSignal.includes('BUY')) recStr = 'buy';
+      if (result.actionSignal.includes('SELL')) recStr = 'sell';
+
       await axios.post('/api/portfolio/save', {
         type: 'gold',
         inputs: { intent: form.intent, goldType: form.goldType, budget: parseFloat(form.budget), years: parseInt(form.years) },
-        predictedPrice: result.futureValue,
+        predictedPrice: result.futurePrice,
         growthRate: result.cagr,
-        recommendation: result.recommendation,
+        recommendation: recStr,
+        score: result.investmentScore,
         investmentStatus: 'analyzed'
       });
       setSaved(true);
@@ -81,8 +95,26 @@ const Gold = () => {
 
   const reset = () => { setStep(0); setResult(null); setForm({ intent:'', goldType:'', budget:'', years:'5' }); setSaved(false); setError(''); };
 
-  const currentYear = new Date().getFullYear();
-  const rec = result ? recMeta[result.recommendation] : null;
+  const rec = result ? (recMeta[result.actionSignal] || recMeta['HOLD']) : null;
+
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (!active || !payload?.length) return null;
+    const d = payload[0]?.payload;
+    return (
+      <div className="bg-dark-800 border border-dark-600 rounded-xl px-4 py-3 text-xs shadow-xl min-w-[150px]">
+        <p className="text-white font-bold mb-2 text-sm border-b border-dark-600 pb-1">Year: {label}</p>
+        <p className="text-yellow-400 font-semibold mb-1">Market Price: ₹{payload[0].value?.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}/g</p>
+        {d.type === 'predicted' && (
+          <p className="text-dark-300 mb-2">
+            Range: ₹{d.lower_bound?.toLocaleString(undefined, {maximumFractionDigits: 0})} - ₹{d.upper_bound?.toLocaleString(undefined, {maximumFractionDigits: 0})}/g
+          </p>
+        )}
+        <p className={`mt-2 font-semibold ${d?.type === 'predicted' ? 'text-yellow-400' : 'text-green-400'}`}>
+          {d?.type === 'predicted' ? '🔮 AI Forecast' : '📅 Historical Trend'}
+        </p>
+      </div>
+    );
+  };
 
   const goldTypeLabels = { '22k': '22K Physical Gold', '24k': '24K Physical Gold', 'digital': 'Digital Gold (24K)' };
   const goldTypeIcons  = { '22k': '📿', '24k': '🪙', 'digital': '💻' };
@@ -232,73 +264,221 @@ const Gold = () => {
           <div className="lg:col-span-2 space-y-5">
             {step === 3 && result && (
               <>
-                {/* Verdict */}
-                <div className={`rounded-2xl border p-5 ${rec?.bg}`}>
-                  <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-2xl">{rec?.icon}</span>
-                        <span className={`text-xl font-bold ${rec?.color}`}>{rec?.label}</span>
-                      </div>
-                      <p className="text-white font-semibold text-sm">
-                        {goldTypeLabels[result.goldType]} — {form.intent === 'buy' ? 'Buy Analysis' : 'Sell Analysis'}
-                      </p>
-                    </div>
-                    <div className="text-right text-sm">
-                      <p className="text-dark-400">CAGR</p>
-                      <p className="text-white font-bold text-lg">{result.cagr}% p.a.</p>
+                {/* 1. INVESTMENT INTELLIGENCE PANEL */}
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                  <div className="rounded-xl bg-dark-800 border border-yellow-500/30 p-4 flex flex-col justify-center">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">AI Intel Score</p>
+                    <div className="flex items-end gap-2">
+                      <span className="text-3xl font-bold text-white">{result.investmentScore}</span>
+                      <span className="text-xs text-dark-400 pb-1">/ 100</span>
                     </div>
                   </div>
-                  <p className="text-dark-200 text-sm leading-relaxed">{result.recommendationReason}</p>
-                  <button onClick={handleSave} disabled={saving || saved}
-                    className={`mt-3 text-sm py-2 px-4 rounded-xl font-semibold transition-all ${saved ? 'bg-dark-600 text-dark-400 cursor-not-allowed' : 'bg-yellow-600 hover:bg-yellow-500 text-white shadow-md'}`}>
-                    {saved ? '✅ Saved to Portfolio' : saving ? 'Saving...' : '💾 Save to Portfolio'}
-                  </button>
-                </div>
-
-                {/* Summary stats */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {[
-                    { label: form.intent==='buy' ? 'Future Value' : 'Proj. Value', value: `₹${result.futureValue?.toLocaleString()}`, sub: `in ${result.years} yrs` },
-                    { label: 'Total Gain', value: `+${result.gainPct}%`, sub: `₹${result.totalGain?.toLocaleString()}` },
-                    { label: 'Dataset Ref Price', value: `₹${result.latestDatasetPrice}/g`, sub: 'latest yearly avg' },
-                    { label: form.intent==='buy' ? 'Can Buy ≈' : 'Gold Held ≈', value: `${result.gramsCanBuy}g`, sub: 'at dataset ref price' }
-                  ].map((s,i) => (
-                    <div key={i} className="rounded-2xl border border-yellow-800/30 bg-yellow-900/10 text-center p-4">
-                      <div className="text-lg font-bold text-yellow-400">{s.value}</div>
-                      <div className="text-xs font-medium text-white mt-1">{s.label}</div>
-                      <div className="text-xs text-dark-500">{s.sub}</div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Risk Level</p>
+                    <div className={`text-xl font-bold ${result.riskLevel === 'Low' ? 'text-green-400' : result.riskLevel === 'Moderate' ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {result.riskLevel} Risk
                     </div>
-                  ))}
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Market Stability</p>
+                    <div className={`text-xl font-bold ${result.marketStability === 'High' ? 'text-green-400' : result.marketStability === 'Moderate' ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {result.marketStability}
+                    </div>
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">AI Confidence</p>
+                    <div className="flex items-center justify-between">
+                       <span className="text-xl font-bold text-blue-400">{result.marketConfidence}%</span>
+                    </div>
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Momentum</p>
+                    <div className="flex items-center justify-between">
+                       <span className="text-xl font-bold text-yellow-400">{result.momentumStrength}x</span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Trend chart */}
-                <div className="card border-dark-600">
-                  <h3 className="font-bold text-white mb-1">Gold Price Trend (₹/gram) — Historical & Projected</h3>
-                  <p className="text-dark-500 text-xs mb-4">Historical data from dataset (2012–2023) scaled to current reference. Yellow = predicted.</p>
-                  <ResponsiveContainer width="100%" height={250}>
-                    <AreaChart data={result.trendData}>
-                      <defs>
-                        <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35}/>
-                          <stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                      <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#737373' }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#737373' }} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`} />
-                      <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid #404040', borderRadius: 12, color: '#fff' }}
-                        formatter={v => [`₹${Math.round(v)}/g`]} />
-                      <ReferenceLine x={currentYear} stroke="#f59e0b" strokeDasharray="4 4"
-                        label={{ value: 'Now', position: 'top', fontSize: 10, fill: '#fbbf24' }} />
-                      <Area type="monotone" dataKey="price" stroke="#f59e0b" strokeWidth={2.5} fill="url(#goldGrad)"
+                {/* 2. ADVANCED FORECAST GRAPH */}
+                <div className="card border border-dark-600 bg-dark-800/50 shadow-2xl">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 gap-4">
+                     <div>
+                        <h3 className="font-display font-bold text-xl text-white mb-1 flex items-center gap-2">
+                          <span className="text-yellow-500">🥇</span> Market Price Forecast (₹/g)
+                        </h3>
+                        <p className="text-xs text-dark-400">Actual Gold Market Price with Volatility Bounds</p>
+                     </div>
+                     <div className="bg-dark-900 border border-dark-700 rounded-lg px-4 py-2 text-right">
+                        <p className="text-[10px] text-dark-400 uppercase tracking-widest mb-1">{result.years} Yr Horizon Price</p>
+                        <p className="text-yellow-500 font-bold text-lg leading-none">
+                          ₹{result.trendData[result.trendData.length - 1].market_price.toLocaleString()}/g
+                        </p>
+                     </div>
+                  </div>
+
+                  <ResponsiveContainer width="100%" height={320}>
+                    <ComposedChart data={result.trendData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" vertical={false} />
+                      <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#737373' }} axisLine={false} tickLine={false} />
+                      <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11, fill: '#737373' }} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+                      <Tooltip content={<CustomTooltip />} />
+                      
+                      <ReferenceLine x={result.currentYear} stroke="#fbbf24" strokeDasharray="4 4"
+                        label={{ value: 'Today', position: 'insideTopLeft', fontSize: 10, fill: '#fbbf24' }} />
+                      
+                      {/* Uncertainty Bands */}
+                      <Area type="monotone" dataKey="upper_bound" stroke="none" fill="#3b82f6" fillOpacity={0.05} />
+                      <Area type="monotone" dataKey="lower_bound" stroke="none" fill="#0f172a" fillOpacity={0.8} />
+                      
+                      <Line type="monotone" dataKey="market_price" strokeWidth={3} 
+                        stroke="url(#colorGradient)" 
                         dot={(props) => {
                           const { cx, cy, payload } = props;
-                          return <circle key={payload.year} cx={cx} cy={cy} r={4}
-                            fill={payload.type==='predicted' ? '#22c55e' : '#f59e0b'} stroke="none" />;
+                          return <circle key={payload.year} cx={cx} cy={cy} r={4} fill="#111"
+                            stroke={payload.type==='predicted' ? '#f59e0b' : '#10b981'} strokeWidth={2} />;
                         }} />
-                    </AreaChart>
+                        <defs>
+                           <linearGradient id="colorGradient" x1="0" y1="0" x2="1" y2="0">
+                              <stop offset="0%" stopColor="#10b981" />
+                              <stop offset="60%" stopColor="#eab308" />
+                              <stop offset="100%" stopColor="#f59e0b" />
+                           </linearGradient>
+                        </defs>
+                    </ComposedChart>
                   </ResponsiveContainer>
+                  
+                  <div className="flex flex-wrap gap-4 mt-6 text-[11px] text-dark-400 justify-center">
+                    <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-500 inline-block"/>Historical Trend</span>
+                    <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-yellow-500 inline-block"/>AI Forecast Horizon</span>
+                    <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-blue-500/20 border border-blue-500/40 inline-block"/>Volatility Confidence Band</span>
+                  </div>
+                </div>
+
+                {/* 3. INVESTMENT PROJECTION PANEL */}
+                <div className="card border border-dark-600 bg-gradient-to-r from-dark-800 to-dark-900 shadow-xl">
+                  <h3 className="font-display font-bold text-xl text-white mb-1 flex items-center gap-2">
+                    <span className="text-green-500">💰</span> User Investment Projection
+                  </h3>
+                  <p className="text-xs text-dark-400 mb-6">Estimated Portfolio Growth based on {result.years} Year Forecast</p>
+                  
+                  <div className="grid md:grid-cols-3 gap-6">
+                    <div className="bg-dark-900/50 rounded-xl p-5 border border-dark-700 text-center flex flex-col justify-center">
+                      <p className="text-xs text-dark-400 uppercase tracking-widest mb-2">Initial {form.intent === 'buy' ? 'Investment' : 'Value'}</p>
+                      <p className="text-2xl font-bold text-white">{formatINR(result.budget || result.purchasePrice || result.currentEstimatedValue)}</p>
+                    </div>
+                    
+                    <div className="flex items-center justify-center text-dark-500">
+                      <span className="text-4xl">→</span>
+                    </div>
+                    
+                    <div className="bg-green-900/10 rounded-xl p-5 border border-green-500/30 text-center flex flex-col justify-center">
+                      <p className="text-xs text-green-400/80 uppercase tracking-widest mb-2">Estimated Future Value</p>
+                      <p className="text-3xl font-bold text-green-400">{formatINR(result.futurePrice)}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. VISUAL INTERPRETATION PANELS */}
+                <div className="grid lg:grid-cols-2 gap-4">
+                  <div className="bg-dark-800 rounded-xl p-5 border border-dark-600">
+                    <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                       <span className="text-yellow-500">📊</span> Forecast Interpretation
+                    </h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.forecastInterpretation?.map((text, idx) => (
+                        <li key={idx} className="leading-relaxed">{text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-5 border border-dark-600">
+                    <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                       <span className="text-yellow-500">💰</span> ROI Analysis
+                    </h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.roiAnalysis?.map((text, idx) => (
+                        <li key={idx} className="leading-relaxed">{text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* 5. AI DECISION SUPPORT & REASONING */}
+                <div className="grid lg:grid-cols-2 gap-5">
+                  <div className={`rounded-2xl border p-6 flex flex-col justify-start ${rec?.bg}`}>
+                    <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-4">Primary Action Signal</h3>
+                    <div className="flex items-center gap-3 mb-5 pb-5 border-b border-white/10">
+                      <div className="w-16 h-16 rounded-xl bg-dark-900/60 flex items-center justify-center text-3xl shadow-inner">
+                        {rec?.icon}
+                      </div>
+                      <div>
+                        <div className={`text-3xl font-bold ${rec?.color}`}>{result.actionSignal}</div>
+                        <p className="text-white text-sm font-semibold opacity-90 mt-1">↳ {result.areaClassification}</p>
+                      </div>
+                    </div>
+                    
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">AI Reasoning</h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.recommendationReasoning?.map((reason, idx) => (
+                        <li key={idx} className="leading-relaxed">{reason}</li>
+                      ))}
+                    </ul>
+                    
+                    <button onClick={handleSave} disabled={saving || saved}
+                      className={`mt-6 text-sm py-2.5 px-4 rounded-xl font-semibold transition-all ${saved ? 'bg-dark-600 text-dark-400 cursor-not-allowed' : 'bg-yellow-600 hover:bg-yellow-500 text-white shadow-md'}`}>
+                      {saved ? '✅ Saved to Portfolio' : saving ? 'Saving...' : '💾 Save to Portfolio'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-5">
+                    {/* RISK ANALYSIS */}
+                    <div className="card bg-dark-800 border-dark-600 flex-1">
+                      <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-3">Risk Profile Analysis</h3>
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className={`px-2 py-1 rounded text-xs font-bold ${result.riskLevel === 'Low' ? 'bg-green-900/30 text-green-400' : result.riskLevel === 'Moderate' ? 'bg-yellow-900/30 text-yellow-400' : 'bg-red-900/30 text-red-400'}`}>
+                          {result.riskLevel} Risk
+                        </span>
+                      </div>
+                      <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                        {result.riskReasons?.map((reason, idx) => (
+                          <li key={idx} className="leading-relaxed">{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    
+                    {/* SMART ALERTS */}
+                    <div className="card bg-dark-800 border-dark-600 flex-1">
+                      <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-3">Smart Alerts</h3>
+                      <div className="space-y-3">
+                        {result.smartAlerts?.map((alertItem, idx) => (
+                          <div key={idx} className="bg-dark-900/50 p-3 rounded-lg border border-dark-700/50">
+                            <div className="flex items-center gap-2 mb-1 text-sm font-bold text-white">
+                              <span className="text-yellow-500">⚡</span> {alertItem.alert}
+                            </div>
+                            <div className="text-xs text-dark-300 pl-6 leading-relaxed">
+                              {alertItem.reason}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. INVESTMENT SUMMARY REPORT */}
+                <div className="card bg-dark-800 border-yellow-500/20">
+                  <h3 className="font-bold text-white mb-4 flex items-center gap-2">
+                    <span className="text-yellow-500">📋</span> AI Investment Summary Report
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><span className="text-dark-400 block mb-1">Target Asset</span><span className="text-white font-semibold">{goldTypeLabels[result.goldType]}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Forecast Horizon</span><span className="text-white font-semibold">{result.years} Years</span></div>
+                    <div><span className="text-dark-400 block mb-1">Action Recommendation</span><span className={`font-bold ${rec?.color}`}>{result.actionSignal}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Expected Appreciation</span><span className="text-green-400 font-semibold">+{result.totalGainPercent}%</span></div>
+                    <div><span className="text-dark-400 block mb-1">Investment Outlook</span><span className="text-white font-semibold">{result.roiAnalysis?.[3]?.split(': ')[1] || 'Moderate'}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Confidence Level</span><span className="text-white font-semibold">{result.marketConfidence}%</span></div>
+                    <div><span className="text-dark-400 block mb-1">Risk Profile</span><span className="text-white font-semibold">{result.riskLevel}</span></div>
+                    <div><span className="text-dark-400 block mb-1">AI Intelligence Score</span><span className="text-white font-semibold">{result.investmentScore}/100</span></div>
+                  </div>
                 </div>
 
                 {/* Gold type comparison */}

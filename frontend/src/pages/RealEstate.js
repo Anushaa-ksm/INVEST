@@ -1,24 +1,32 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, BarChart, Bar,
-  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend
+  Legend, ComposedChart, Line, Area
 } from 'recharts';
 import Navbar from '../components/Navbar';
 
 const recMeta = {
-  buy:      { label: 'Strong Buy',    color: 'text-green-400',  bg: 'bg-green-900/20 border-green-700/40',  icon: '📈' },
-  wait:     { label: 'Wait / Watch',  color: 'text-yellow-400', bg: 'bg-yellow-900/20 border-yellow-700/40', icon: '⏳' },
-  avoid:    { label: 'Avoid',         color: 'text-red-400',    bg: 'bg-red-900/20 border-red-700/40',      icon: '🚫' },
-  hold:     { label: 'Hold — Don\'t Sell Yet', color: 'text-blue-400', bg: 'bg-blue-900/20 border-blue-700/40', icon: '🛡️' },
-  sell:     { label: 'Good Time to Sell', color: 'text-orange-400', bg: 'bg-orange-900/20 border-orange-700/40', icon: '💸' },
-  sell_now: { label: 'Sell Now',      color: 'text-red-400',    bg: 'bg-red-900/20 border-red-700/40',      icon: '⚠️' },
+  'STRONG BUY': { color: 'text-green-400', bg: 'bg-green-900/20 border-green-500/50', icon: '🚀' },
+  'BUY': { color: 'text-green-400', bg: 'bg-green-900/20 border-green-500/50', icon: '📈' },
+  'HOLD': { color: 'text-blue-400', bg: 'bg-blue-900/20 border-blue-500/50', icon: '🛡️' },
+  'WAIT': { color: 'text-yellow-400', bg: 'bg-yellow-900/20 border-yellow-500/50', icon: '⏳' },
+  'SELL': { color: 'text-orange-400', bg: 'bg-orange-900/20 border-orange-500/50', icon: '⚠️' },
+  'STRONG SELL': { color: 'text-red-400', bg: 'bg-red-900/20 border-red-500/50', icon: '🚨' },
 };
 
-// Step indicator
+const formatINR = (value) => {
+  if (value === undefined || value === null) return '0';
+  const val = Number(value);
+  if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)}Cr`;
+  if (val >= 100000) return `₹${(val / 100000).toFixed(2)}L`;
+  if (val >= 1000) return `₹${(val / 1000).toFixed(2)}K`;
+  return `₹${val.toFixed(0)}`;
+};
+
 const StepBar = ({ step }) => {
-  const steps = ['Location', 'Intent', 'Budget', 'Results'];
+  const steps = ['Location', 'Intent', 'Details', 'AI Analysis'];
   return (
     <div className="flex items-center gap-2 mb-6">
       {steps.map((s, i) => (
@@ -37,9 +45,12 @@ const StepBar = ({ step }) => {
 };
 
 const RealEstate = () => {
-  const [step, setStep] = useState(0); // 0=location, 1=intent, 2=budget, 3=results
+  const [step, setStep] = useState(0);
   const [locations, setLocations] = useState([]);
-  const [form, setForm] = useState({ location: '', intent: '', budget: '', years: '5' });
+  const [form, setForm] = useState({ 
+    location: '', intent: '', budget: '', years: '5',
+    purchaseYear: new Date().getFullYear() - 5, purchasePrice: ''
+  });
   const [locSearch, setLocSearch] = useState('');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -47,7 +58,6 @@ const RealEstate = () => {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
-  // Compare state
   const [showCompare, setShowCompare] = useState(false);
   const [cmpLocs, setCmpLocs] = useState(['', '']);
   const [cmpResult, setCmpResult] = useState(null);
@@ -67,20 +77,23 @@ const RealEstate = () => {
     setStep(1);
   };
 
-  const handleIntent = (intent) => {
-    setForm(f => ({ ...f, intent }));
-    setStep(2);
-  };
-
   const handlePredict = async () => {
     setError('');
-    if (!form.budget || isNaN(parseFloat(form.budget))) return setError('Please enter a valid budget');
+    if (form.intent === 'buy') {
+      if (!form.budget || isNaN(parseFloat(form.budget))) return setError('Please enter a valid budget');
+    } else {
+      if (!form.purchasePrice || isNaN(parseFloat(form.purchasePrice))) return setError('Please enter a valid purchase price');
+      if (!form.purchaseYear || isNaN(parseInt(form.purchaseYear))) return setError('Please enter a valid purchase year');
+    }
+
     setLoading(true);
     try {
       const res = await axios.post('/api/realestate/predict', {
         location: form.location,
         intent: form.intent,
-        budget: parseFloat(form.budget),
+        budget: form.intent === 'buy' ? parseFloat(form.budget) : undefined,
+        purchaseYear: form.intent === 'sell' ? parseInt(form.purchaseYear) : undefined,
+        purchasePrice: form.intent === 'sell' ? parseFloat(form.purchasePrice) : undefined,
         years: parseInt(form.years)
       });
       setResult(res.data);
@@ -91,22 +104,7 @@ const RealEstate = () => {
     } finally { setLoading(false); }
   };
 
-  const handleSave = async () => {
-    if (!result) return;
-    setSaving(true);
-    try {
-      await axios.post('/api/portfolio/save', {
-        type: 'real_estate',
-        inputs: { location: form.location, intent: form.intent, budget: parseFloat(form.budget), years: parseInt(form.years) },
-        predictedPrice: result.futurePrice,
-        growthRate: result.growthRate,
-        recommendation: result.recommendation,
-        score: result.scores?.composite,
-        investmentStatus: 'analyzed'
-      });
-      setSaved(true);
-    } catch { alert('Failed to save'); } finally { setSaving(false); }
-  };
+
 
   const handleCompare = async () => {
     const locs = cmpLocs.filter(l => l.trim());
@@ -114,27 +112,53 @@ const RealEstate = () => {
     setCmpLoading(true);
     try {
       const res = await axios.post('/api/realestate/compare', {
-        locations: locs, intent: form.intent || 'buy',
-        budget: parseFloat(form.budget) || 50, years: parseInt(form.years) || 5
+        locations: locs, years: parseInt(form.years) || 5
       });
       setCmpResult(res.data.comparison);
     } catch { alert('Comparison failed'); } finally { setCmpLoading(false); }
   };
 
-  const reset = () => { setStep(0); setResult(null); setForm({ location:'', intent:'', budget:'', years:'5' }); setLocSearch(''); setSaved(false); setError(''); };
+  const handleSave = async () => {
+    if (!result) return;
+    setSaving(true);
+    try {
+      let recStr = 'wait';
+      if (result.actionSignal.includes('BUY')) recStr = 'buy';
+      if (result.actionSignal.includes('SELL')) recStr = 'sell';
 
-  const currentYear = new Date().getFullYear();
-  const rec = result ? recMeta[result.recommendation] : null;
+      await axios.post('/api/portfolio/save', {
+        type: 'real_estate',
+        inputs: { location: form.location, intent: form.intent, budget: parseFloat(form.budget), purchaseYear: parseInt(form.purchaseYear), purchasePrice: parseFloat(form.purchasePrice), years: parseInt(form.years) },
+        predictedPrice: result.futurePrice,
+        growthRate: result.totalGainPercent,
+        recommendation: recStr,
+        score: result.investmentScore,
+        investmentStatus: 'analyzed'
+      });
+      setSaved(true);
+    } catch { alert('Failed to save'); } finally { setSaving(false); }
+  };
+
+  const currentYear = result?.currentYear || new Date().getFullYear();
+  
+  // Default to hold if unknown recommendation string from python
+  const rec = result ? (recMeta[result.actionSignal] || recMeta['HOLD']) : null;
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (!active || !payload?.length) return null;
     const d = payload[0]?.payload;
     return (
-      <div className="bg-dark-700 border border-dark-500 rounded-xl px-3 py-2 text-xs shadow-xl">
-        <p className="text-white font-bold mb-1">{label}</p>
-        <p className="text-primary-300">₹{payload[0].value?.toFixed(2)}L</p>
-        <p className={d?.type === 'predicted' ? 'text-yellow-400' : 'text-green-400'}>
-          {d?.type === 'predicted' ? '🔮 Predicted' : '📅 Historical'}
+      <div className="bg-dark-800 border border-dark-600 rounded-xl px-4 py-3 text-xs shadow-xl min-w-[150px]">
+        <p className="text-white font-bold mb-2 text-sm border-b border-dark-600 pb-1">Year: {label}</p>
+        <p className="text-primary-300 font-semibold mb-1">Valuation: {formatINR(payload[0].value * 100000)}</p>
+        {d.type === 'predicted' && (
+          <p className="text-dark-300 mb-2">
+            Range: {formatINR(d.lower_bound * 100000)} - {formatINR(d.upper_bound * 100000)}
+          </p>
+        )}
+        {d.sqft_market_rate && <p className="text-dark-400 text-[10px]">Mkt Rate: {formatINR(d.sqft_market_rate)}/sqft</p>}
+        <p className={`mt-2 font-semibold ${d?.type === 'predicted' ? 'text-yellow-400' : 'text-green-400'}`}>
+          {d?.type === 'predicted' ? '🔮 AI Forecast' : '📅 Historical Trend'}
         </p>
       </div>
     );
@@ -146,56 +170,48 @@ const RealEstate = () => {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-6 flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-display text-3xl font-bold text-white flex items-center gap-2">🏠 Chennai Real Estate</h1>
-            <p className="text-dark-400 mt-1 text-sm">178 Chennai locations · 2,600+ property records</p>
+            <h1 className="font-display text-3xl font-bold text-white flex items-center gap-2">🤖 Real Estate ML Analytics</h1>
+            <p className="text-dark-400 mt-1 text-sm">Powered by XGBoost & Time-Series Forecasting</p>
           </div>
           {step > 0 && (
-            <button onClick={reset} className="btn-secondary text-sm py-2 px-4">← Start Over</button>
+            <button onClick={() => { setStep(0); setResult(null); setSaved(false); }} className="btn-secondary text-sm py-2 px-4">← Reset</button>
           )}
         </div>
 
         <StepBar step={step} />
 
         <div className="grid lg:grid-cols-3 gap-6">
-          {/* Left: wizard steps */}
           <div className="lg:col-span-1 space-y-4">
-
             {/* Step 0: Location */}
-            <div className={`card border-2 transition-all ${step === 0 ? 'border-primary-600' : step > 0 ? 'border-dark-600 opacity-70' : 'border-dark-600'}`}>
+            <div className={`card border-2 transition-all ${step === 0 ? 'border-primary-600' : 'border-dark-600 opacity-70'}`}>
               <div className="flex items-center gap-2 mb-3">
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 0 ? 'bg-primary-600' : 'bg-primary-700 ring-2 ring-primary-400'}`}>
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 0 ? 'bg-primary-600' : 'bg-primary-700'}`}>
                   {step > 0 ? '✓' : '1'}
                 </div>
-                <h2 className="font-bold text-white">Select Chennai Area</h2>
+                <h2 className="font-bold text-white">Select Area</h2>
               </div>
               {step === 0 ? (
                 <>
-                  <input
-                    type="text"
-                    placeholder="Search area... e.g. Velachery"
-                    value={locSearch}
-                    onChange={e => setLocSearch(e.target.value)}
-                    className="input-field mb-3"
-                    autoFocus
-                  />
+                  <input type="text" list="main-loc-list" placeholder="Search area... e.g. Velachery" value={locSearch} onChange={e => {
+                    setLocSearch(e.target.value);
+                    if (locations.includes(e.target.value)) handleLocSelect(e.target.value);
+                  }} className="input-field mb-3" autoFocus />
+                  <datalist id="main-loc-list">{locations.map(l => <option key={l} value={l} />)}</datalist>
                   <div className="grid grid-cols-2 gap-1.5 max-h-64 overflow-y-auto pr-1">
                     {filteredLocs.map(loc => (
-                      <button key={loc} onClick={() => handleLocSelect(loc)}
-                        className="text-left text-xs px-3 py-2 rounded-lg bg-dark-700 hover:bg-primary-900/50 hover:border-primary-600 border border-dark-600 text-dark-200 hover:text-white transition-all truncate">
+                      <button key={loc} onClick={() => handleLocSelect(loc)} className="text-left text-xs px-3 py-2 rounded-lg bg-dark-700 hover:bg-primary-900/50 hover:border-primary-600 border border-dark-600 text-dark-200 hover:text-white transition-all truncate">
                         {loc}
                       </button>
                     ))}
-                    {filteredLocs.length === 0 && <p className="text-dark-400 text-xs col-span-2 py-2">No areas match "{locSearch}"</p>}
                   </div>
-                  <p className="text-dark-500 text-xs mt-2">{locations.length} areas available</p>
                 </>
               ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">📍</span>
-                  <div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">📍</span>
                     <p className="text-white font-semibold">{form.location}</p>
-                    <button onClick={() => { setStep(0); setLocSearch(form.location); }} className="text-primary-400 text-xs hover:underline">Change</button>
                   </div>
+                  <button onClick={() => { setStep(0); setLocSearch(form.location); }} className="text-primary-400 text-xs hover:underline">Edit</button>
                 </div>
               )}
             </div>
@@ -204,92 +220,96 @@ const RealEstate = () => {
             {step >= 1 && (
               <div className={`card border-2 transition-all ${step === 1 ? 'border-primary-600' : 'border-dark-600 opacity-70'}`}>
                 <div className="flex items-center gap-2 mb-3">
-                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 1 ? 'bg-primary-600' : 'bg-primary-700 ring-2 ring-primary-400'}`}>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 1 ? 'bg-primary-600' : 'bg-primary-700'}`}>
                     {step > 1 ? '✓' : '2'}
                   </div>
-                  <h2 className="font-bold text-white">What do you want to do?</h2>
+                  <h2 className="font-bold text-white">Investment Intent</h2>
                 </div>
                 {step === 1 ? (
                   <div className="flex gap-3">
-                    <button onClick={() => handleIntent('buy')}
-                      className="flex-1 p-4 rounded-xl border-2 border-green-700/40 bg-green-900/20 hover:border-green-500 transition-all text-center group">
+                    <button onClick={() => { setForm(f => ({ ...f, intent: 'buy' })); setStep(2); }} className="flex-1 p-4 rounded-xl border-2 border-green-700/40 bg-green-900/20 hover:border-green-500 text-center">
                       <div className="text-3xl mb-1">🛒</div>
-                      <div className="font-bold text-green-400 text-sm">Buy / Invest</div>
-                      <div className="text-dark-400 text-xs mt-1">Analyse purchase potential</div>
+                      <div className="font-bold text-green-400 text-sm">Buy Market</div>
                     </button>
-                    <button onClick={() => handleIntent('sell')}
-                      className="flex-1 p-4 rounded-xl border-2 border-orange-700/40 bg-orange-900/20 hover:border-orange-500 transition-all text-center group">
+                    <button onClick={() => { setForm(f => ({ ...f, intent: 'sell' })); setStep(2); }} className="flex-1 p-4 rounded-xl border-2 border-orange-700/40 bg-orange-900/20 hover:border-orange-500 text-center">
                       <div className="text-3xl mb-1">💸</div>
-                      <div className="font-bold text-orange-400 text-sm">Sell</div>
-                      <div className="text-dark-400 text-xs mt-1">Should I sell now?</div>
+                      <div className="font-bold text-orange-400 text-sm">Sell Equity</div>
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{form.intent === 'buy' ? '🛒' : '💸'}</span>
-                    <div>
-                      <p className="text-white font-semibold capitalize">{form.intent === 'buy' ? 'Buy / Invest' : 'Sell'}</p>
-                      <button onClick={() => setStep(1)} className="text-primary-400 text-xs hover:underline">Change</button>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xl">{form.intent === 'buy' ? '🛒' : '💸'}</span>
+                      <p className="text-white font-semibold capitalize">{form.intent}</p>
                     </div>
+                    <button onClick={() => setStep(1)} className="text-primary-400 text-xs hover:underline">Edit</button>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Step 2: Budget + Years */}
+            {/* Step 2: Form */}
             {step >= 2 && (
               <div className={`card border-2 transition-all ${step === 2 ? 'border-primary-600' : 'border-dark-600 opacity-70'}`}>
                 <div className="flex items-center gap-2 mb-3">
-                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 2 ? 'bg-primary-600' : 'bg-primary-700 ring-2 ring-primary-400'}`}>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step > 2 ? 'bg-primary-600' : 'bg-primary-700'}`}>
                     {step > 2 ? '✓' : '3'}
                   </div>
-                  <h2 className="font-bold text-white">
-                    {form.intent === 'buy' ? 'Your Budget' : 'Property Value'}
-                  </h2>
+                  <h2 className="font-bold text-white">Financial Details</h2>
                 </div>
                 {step === 2 ? (
                   <div className="space-y-4">
                     {error && <div className="bg-red-900/30 border border-red-700/40 text-red-400 px-3 py-2 rounded-xl text-xs">{error}</div>}
+                    
+                    {form.intent === 'buy' ? (
+                      <div>
+                        <label className="label">Capital Budget (₹ Lakhs)</label>
+                        <input type="number" placeholder="e.g. 65" value={form.budget} onChange={e => setForm(f => ({...f, budget: e.target.value}))} className="input-field" min="1" />
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="label">Purchase Year</label>
+                          <input type="number" value={form.purchaseYear} onChange={e => setForm(f => ({...f, purchaseYear: e.target.value}))} className="input-field" min="1990" max={currentYear} />
+                        </div>
+                        <div>
+                          <label className="label">Purchase Price (₹L)</label>
+                          <input type="number" value={form.purchasePrice} onChange={e => setForm(f => ({...f, purchasePrice: e.target.value}))} className="input-field" min="1" />
+                        </div>
+                      </div>
+                    )}
+
                     <div>
-                      <label className="label">{form.intent === 'buy' ? 'Budget' : 'Current Property Value'} (₹ Lakhs)</label>
-                      <input type="number" placeholder={form.intent === 'buy' ? 'e.g. 65' : 'e.g. 80'}
-                        value={form.budget} onChange={e => setForm(f => ({...f, budget: e.target.value}))}
-                        className="input-field" min="1" step="0.1" />
+                      <label className="label">Forecast Horizon: <span className="text-primary-300">{form.years} years</span></label>
+                      <input type="range" min="1" max="10" value={form.years} onChange={e => setForm(f => ({...f, years: e.target.value}))} className="w-full accent-primary-500" />
                     </div>
-                    <div>
-                      <label className="label">
-                        {form.intent === 'buy' ? 'Plan to hold for' : 'Projection period'}: <span className="text-primary-300">{form.years} years</span>
-                      </label>
-                      <input type="range" min="1" max="30" value={form.years}
-                        onChange={e => setForm(f => ({...f, years: e.target.value}))} className="w-full accent-primary-500" />
-                      <div className="flex justify-between text-xs text-dark-500 mt-1"><span>1 yr</span><span>30 yrs</span></div>
-                    </div>
-                    <button onClick={handlePredict} disabled={loading} className="btn-primary w-full flex items-center justify-center gap-2">
-                      {loading ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Analysing...</> : '🔍 Get Analysis'}
+                    <button onClick={handlePredict} disabled={loading} className="btn-primary w-full">
+                      {loading ? 'Running Models...' : 'Run XGBoost Analysis'}
                     </button>
                   </div>
                 ) : (
-                  <div className="text-sm text-dark-300 space-y-1">
-                    <p><span className="text-white">Budget:</span> ₹{form.budget}L</p>
-                    <p><span className="text-white">Period:</span> {form.years} years</p>
-                    <button onClick={() => setStep(2)} className="text-primary-400 text-xs hover:underline">Change</button>
+                  <div className="text-sm text-dark-300 flex justify-between">
+                    <div>
+                      {form.intent === 'buy' ? <p>Budget: ₹{form.budget}L</p> : <p>Bought: {form.purchaseYear} @ ₹{form.purchasePrice}L</p>}
+                      <p>Horizon: {form.years} yrs</p>
+                    </div>
+                    <button onClick={() => setStep(2)} className="text-primary-400 text-xs hover:underline">Edit</button>
                   </div>
                 )}
               </div>
             )}
-
-            {/* Compare widget (shown after first result) */}
+            
             {step === 3 && (
               <div className="card border-dark-600">
                 <button onClick={() => setShowCompare(!showCompare)} className="font-bold text-white flex items-center justify-between w-full">
-                  <span>⚖️ Compare with Another Area</span>
+                  <span>⚖️ ML Area Comparison</span>
                   <span className="text-dark-400 text-sm">{showCompare ? '▲' : '▼'}</span>
                 </button>
                 {showCompare && (
                   <div className="mt-3 space-y-3">
                     {[0,1].map(i => (
                       <div key={i}>
-                        <label className="label">Area {i+1}</label>
+                        <label className="label">Location {i+1}</label>
                         <input type="text" list="loc-list" placeholder={i===0 ? form.location : 'e.g. Adyar'}
                           value={cmpLocs[i]} onChange={e => { const a=[...cmpLocs]; a[i]=e.target.value; setCmpLocs(a); }}
                           className="input-field" />
@@ -297,7 +317,7 @@ const RealEstate = () => {
                     ))}
                     <datalist id="loc-list">{locations.map(l => <option key={l} value={l} />)}</datalist>
                     <button onClick={handleCompare} disabled={cmpLoading} className="btn-secondary w-full text-sm">
-                      {cmpLoading ? 'Comparing...' : 'Compare'}
+                      {cmpLoading ? 'Comparing...' : 'Run Comparison'}
                     </button>
                   </div>
                 )}
@@ -305,215 +325,231 @@ const RealEstate = () => {
             )}
           </div>
 
-          {/* Right: results */}
           <div className="lg:col-span-2 space-y-5">
             {step === 3 && result && (
               <>
-                {/* Verdict banner */}
-                <div className={`rounded-2xl border p-5 ${rec?.bg}`}>
-                  <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-2xl">{rec?.icon}</span>
-                        <span className={`text-xl font-bold ${rec?.color}`}>{rec?.label}</span>
-                      </div>
-                      <p className="text-white font-semibold text-sm">
-                        {form.intent === 'buy' ? `Buy in ${result.location}?` : `Sell in ${result.location}?`}
-                      </p>
-                    </div>
-                    <div className="text-right text-sm">
-                      <p className="text-dark-400">Growth Rate</p>
-                      <p className="text-white font-bold text-lg">{result.growthRate}% p.a.</p>
+                {/* 1. INVESTMENT INTELLIGENCE PANEL */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="card-purple flex flex-col justify-center border border-primary-500/30">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Investment Score</p>
+                    <div className="flex items-end gap-2">
+                      <span className="text-4xl font-bold text-white">{result.investmentScore}</span>
+                      <span className="text-sm text-dark-400 pb-1">/ 100</span>
                     </div>
                   </div>
-                  <p className="text-dark-200 text-sm leading-relaxed">{result.recommendationReason}</p>
-                  <button onClick={handleSave} disabled={saving || saved}
-                    className={`mt-3 text-sm py-2 px-4 rounded-xl font-semibold transition-all ${saved ? 'bg-dark-600 text-dark-400 cursor-not-allowed' : 'btn-primary'}`}>
-                    {saved ? '✅ Saved to Portfolio' : saving ? 'Saving...' : '💾 Save to Portfolio'}
-                  </button>
-                </div>
-
-                {/* Summary stats */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {[
-                    { label: 'Future Value', value: `₹${result.futurePrice}L`, sub: `in ${result.years} yrs` },
-                    { label: 'Total Gain', value: `+${result.totalGainPercent}%`, sub: `₹${result.totalGain}L` },
-                    { label: 'Area Score', value: `${result.scores?.composite}/10`, sub: 'composite' },
-                    { label: 'Avg Market Price', value: `₹${result.marketSnapshot?.avgPrice}L`, sub: `${result.marketSnapshot?.totalInArea} listings` }
-                  ].map((s,i) => (
-                    <div key={i} className="card-purple text-center p-4">
-                      <div className="text-lg font-bold text-primary-300">{s.value}</div>
-                      <div className="text-xs font-medium text-white mt-1">{s.label}</div>
-                      <div className="text-xs text-dark-500">{s.sub}</div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Risk Level</p>
+                    <div className={`text-xl font-bold ${result.riskLevel === 'Low' ? 'text-green-400' : result.riskLevel === 'Moderate' ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {result.riskLevel} Risk
                     </div>
-                  ))}
-                </div>
-
-                {/* WHY section */}
-                <div className="card border-dark-600">
-                  <h3 className="font-bold text-white mb-4 flex items-center gap-2">🧠 Why this recommendation?</h3>
-                  <div className="space-y-3">
-                    {result.factors?.map((f, i) => (
-                      <div key={i} className="flex gap-3 items-start bg-dark-700/50 rounded-xl p-3 border border-dark-600">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 ${f.positive === true ? 'bg-green-900/50 text-green-400' : f.positive === false ? 'bg-red-900/50 text-red-400' : 'bg-yellow-900/50 text-yellow-400'}`}>
-                          {f.score}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                            <span className={`font-semibold text-sm ${f.positive === true ? 'text-green-400' : f.positive === false ? 'text-red-400' : 'text-yellow-400'}`}>{f.label}</span>
-                            <span className="text-dark-500 text-xs">{f.weight} weight</span>
-                          </div>
-                          <p className="text-dark-300 text-xs leading-relaxed">{f.detail}</p>
-                          <div className="w-full bg-dark-600 rounded-full h-1.5 mt-2">
-                            <div className={`h-1.5 rounded-full ${f.positive === true ? 'bg-green-500' : f.positive === false ? 'bg-red-500' : 'bg-yellow-500'}`}
-                              style={{ width: `${(f.score/10)*100}%` }} />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
                   </div>
-                  <div className="mt-3 pt-3 border-t border-dark-600 text-xs text-dark-400">
-                    Formula: Composite = 0.4×Growth + 0.2×Infrastructure + 0.2×Demand + 0.2×Stability
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Market Stability</p>
+                    <div className={`text-xl font-bold ${result.marketStability === 'High' ? 'text-green-400' : result.marketStability === 'Moderate' ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {result.marketStability}
+                    </div>
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-4 border border-dark-600">
+                    <p className="text-xs text-dark-300 uppercase tracking-wider mb-1">Forecast Confidence</p>
+                    <div className="flex items-center justify-between">
+                       <span className="text-xl font-bold text-blue-400">{result.marketConfidence}%</span>
+                       <span className="text-xs text-dark-400">±{result.volatilityIndex}% Vol</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Trend chart */}
-                <div className="card border-dark-600">
-                  <h3 className="font-bold text-white mb-1">Price Trend — Historical & Projected</h3>
-                  <div className="grid grid-cols-3 gap-3 mb-4 text-xs">
-                    {[
-                      { label: 'Your Budget', val: `₹${result.budget}L` },
-                      { label: 'Projected (${result.years}yr)', val: `₹${result.futurePrice}L` },
-                      { label: 'Formula', val: `PV×(1+${result.growthRate}%)^${result.years}` }
-                    ].map(s => (
-                      <div key={s.label} className="bg-dark-700 rounded-xl p-2.5 border border-dark-600 text-center">
-                        <p className="text-primary-300 font-bold">{s.val}</p>
-                        <p className="text-dark-400 mt-0.5">{s.label}</p>
-                      </div>
-                    ))}
+                {/* 2. ADVANCED FORECAST GRAPH */}
+                <div className="card border border-dark-600 bg-dark-800/50 shadow-2xl">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 gap-4">
+                     <div>
+                        <h3 className="font-display font-bold text-xl text-white mb-1 flex items-center gap-2">
+                          <span className="text-primary-400">📈</span> AI Forecast Matrix
+                        </h3>
+                        <p className="text-xs text-dark-400">Time-Series Confidence Intervals via Volatility Shading</p>
+                     </div>
+                     <div className="bg-dark-900 border border-dark-700 rounded-lg px-4 py-2 text-right">
+                        <p className="text-[10px] text-dark-400 uppercase tracking-widest mb-1">Horizon Value</p>
+                        <p className="text-primary-400 font-bold text-lg leading-none">
+                          ₹{result.budget || result.purchasePrice}L → ₹{result.futurePrice}L
+                        </p>
+                     </div>
                   </div>
-                  <ResponsiveContainer width="100%" height={260}>
-                    <AreaChart data={result.trendData}>
-                      <defs>
-                        <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.4}/>
-                          <stop offset="95%" stopColor="#7c3aed" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                      <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#737373' }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#737373' }} tickFormatter={v=>`₹${v}L`} />
+
+                  <ResponsiveContainer width="100%" height={320}>
+                    <ComposedChart data={result.trendData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" vertical={false} />
+                      <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#737373' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: '#737373' }} tickFormatter={v=>`₹${v}L`} axisLine={false} tickLine={false} />
                       <Tooltip content={<CustomTooltip />} />
-                      <ReferenceLine x={currentYear} stroke="#7c3aed" strokeDasharray="4 4"
-                        label={{ value: 'Now', position: 'top', fontSize: 10, fill: '#a78bfa' }} />
-                      <Area type="monotone" dataKey="price" stroke="#7c3aed" strokeWidth={2.5} fill="url(#areaGrad)"
+                      
+                      <ReferenceLine x={result.currentYear} stroke="#a78bfa" strokeDasharray="4 4"
+                        label={{ value: 'Today', position: 'insideTopLeft', fontSize: 10, fill: '#a78bfa' }} />
+                      
+                      {/* Uncertainty Bands */}
+                      <Area type="monotone" dataKey="upper_bound" stroke="none" fill="#3b82f6" fillOpacity={0.05} />
+                      <Area type="monotone" dataKey="lower_bound" stroke="none" fill="#0f172a" fillOpacity={0.8} />
+                      
+                      <Line type="monotone" dataKey="price" strokeWidth={3} 
+                        stroke="url(#colorGradient)" 
                         dot={(props) => {
                           const { cx, cy, payload } = props;
-                          return <circle key={payload.year} cx={cx} cy={cy} r={4}
-                            fill={payload.type==='predicted' ? '#f59e0b' : '#22c55e'} stroke="none" />;
+                          return <circle key={payload.year} cx={cx} cy={cy} r={4} fill="#111"
+                            stroke={payload.type==='predicted' ? '#f59e0b' : '#10b981'} strokeWidth={2} />;
                         }} />
-                    </AreaChart>
+                        <defs>
+                           <linearGradient id="colorGradient" x1="0" y1="0" x2="1" y2="0">
+                              <stop offset="0%" stopColor="#10b981" />
+                              <stop offset="60%" stopColor="#7c3aed" />
+                              <stop offset="100%" stopColor="#f59e0b" />
+                           </linearGradient>
+                        </defs>
+                    </ComposedChart>
                   </ResponsiveContainer>
-                  <div className="flex gap-4 mt-2 text-xs text-dark-500">
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block"/>Historical (simulated)</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-yellow-400 inline-block"/>Predicted</span>
+                  
+                  <div className="flex flex-wrap gap-4 mt-6 text-[11px] text-dark-400 justify-center">
+                    <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-500 inline-block"/>Historical Trend</span>
+                    <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-yellow-400 inline-block"/>AI Forecast Horizon</span>
+                    <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-blue-500/20 border border-blue-500/40 inline-block"/>Volatility Confidence Band</span>
                   </div>
                 </div>
 
-                {/* Radar */}
-                <div className="card border-dark-600">
-                  <h3 className="font-bold text-white mb-4">Area Score Breakdown</h3>
-                  <div className="grid md:grid-cols-2 gap-4 items-center">
-                    <ResponsiveContainer width="100%" height={220}>
-                      <RadarChart data={[
-                        { subject: 'Growth', score: result.scores?.growth, fullMark: 10 },
-                        { subject: 'Infra', score: result.scores?.infrastructure, fullMark: 10 },
-                        { subject: 'Demand', score: result.scores?.demand, fullMark: 10 },
-                        { subject: 'Stability', score: result.scores?.stability, fullMark: 10 },
-                      ]}>
-                        <PolarGrid stroke="#2a2a2a" />
-                        <PolarAngleAxis dataKey="subject" tick={{ fontSize: 12, fill: '#a3a3a3' }} />
-                        <PolarRadiusAxis angle={30} domain={[0,10]} tick={{ fontSize: 9, fill: '#737373' }} />
-                        <Radar dataKey="score" stroke="#7c3aed" fill="#7c3aed" fillOpacity={0.35} />
-                      </RadarChart>
-                    </ResponsiveContainer>
-                    <div className="space-y-3 text-sm">
-                      {[
-                        { l: 'Growth (40%)', v: result.scores?.growth },
-                        { l: 'Infrastructure (20%)', v: result.scores?.infrastructure },
-                        { l: 'Demand (20%)', v: result.scores?.demand },
-                        { l: 'Stability (20%)', v: result.scores?.stability },
-                      ].map(s => (
-                        <div key={s.l}>
-                          <div className="flex justify-between mb-1"><span className="text-dark-300">{s.l}</span><span className="font-semibold text-primary-300">{s.v}/10</span></div>
-                          <div className="w-full bg-dark-600 rounded-full h-2">
-                            <div className="bg-primary-500 h-2 rounded-full" style={{width:`${s.v*10}%`}} />
-                          </div>
-                        </div>
+                {/* 3. VISUAL INTERPRETATION PANELS (Below Graph) */}
+                <div className="grid lg:grid-cols-2 gap-4">
+                  <div className="bg-dark-800 rounded-xl p-5 border border-dark-600">
+                    <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                       <span className="text-primary-400">📊</span> Forecast Interpretation
+                    </h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.forecastInterpretation?.map((text, idx) => (
+                        <li key={idx} className="leading-relaxed">{text}</li>
                       ))}
-                      <div className="pt-2 border-t border-dark-600 flex justify-between font-bold">
-                        <span className="text-white">Composite</span>
-                        <span className="text-primary-300">{result.scores?.composite}/10</span>
+                    </ul>
+                  </div>
+                  <div className="bg-dark-800 rounded-xl p-5 border border-dark-600">
+                    <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                       <span className="text-primary-400">💰</span> ROI Analysis
+                    </h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.roiAnalysis?.map((text, idx) => (
+                        <li key={idx} className="leading-relaxed">{text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* 4. AI DECISION SUPPORT & REASONING */}
+                <div className="grid lg:grid-cols-2 gap-5">
+                  <div className={`rounded-2xl border p-6 flex flex-col justify-start ${rec?.bg}`}>
+                    <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-4">Primary Action Signal</h3>
+                    <div className="flex items-center gap-3 mb-5 pb-5 border-b border-white/10">
+                      <div className="w-16 h-16 rounded-xl bg-dark-900/60 flex items-center justify-center text-3xl shadow-inner">
+                        {rec?.icon}
+                      </div>
+                      <div>
+                        <div className={`text-3xl font-bold ${rec?.color}`}>{result.actionSignal}</div>
+                        <p className="text-white text-sm font-semibold opacity-90 mt-1">↳ {result.areaClassification}</p>
+                      </div>
+                    </div>
+                    
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">AI Reasoning</h4>
+                    <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                      {result.recommendationReasoning?.map((reason, idx) => (
+                        <li key={idx} className="leading-relaxed">{reason}</li>
+                      ))}
+                    </ul>
+                    
+                    <button onClick={handleSave} disabled={saving || saved}
+                      className={`mt-6 text-sm py-2.5 px-4 rounded-xl font-semibold transition-all ${saved ? 'bg-dark-600 text-dark-400 cursor-not-allowed' : 'bg-primary-600 hover:bg-primary-500 text-white shadow-md'}`}>
+                      {saved ? '✅ Saved to Portfolio' : saving ? 'Saving...' : '💾 Save to Portfolio'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-5">
+                    {/* RISK ANALYSIS EXPLANATION */}
+                    <div className="card bg-dark-800 border-dark-600 flex-1">
+                      <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-3">Risk Profile Analysis</h3>
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className={`px-2 py-1 rounded text-xs font-bold ${result.riskLevel === 'Low' ? 'bg-green-900/30 text-green-400' : result.riskLevel === 'Moderate' ? 'bg-yellow-900/30 text-yellow-400' : 'bg-red-900/30 text-red-400'}`}>
+                          {result.riskLevel} Risk
+                        </span>
+                      </div>
+                      <ul className="space-y-2 text-sm text-dark-200 list-disc pl-4">
+                        {result.riskReasons?.map((reason, idx) => (
+                          <li key={idx} className="leading-relaxed">{reason}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    
+                    {/* SMART ALERTS EXPLANATIONS */}
+                    <div className="card bg-dark-800 border-dark-600 flex-1">
+                      <h3 className="text-xs uppercase tracking-widest text-dark-300 mb-3">Smart Alerts</h3>
+                      <div className="space-y-3">
+                        {result.smartAlerts?.map((alertItem, idx) => (
+                          <div key={idx} className="bg-dark-900/50 p-3 rounded-lg border border-dark-700/50">
+                            <div className="flex items-center gap-2 mb-1 text-sm font-bold text-white">
+                              <span className="text-primary-400">⚡</span> {alertItem.alert}
+                            </div>
+                            <div className="text-xs text-dark-300 pl-6 leading-relaxed">
+                              {alertItem.reason}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Similar properties in budget */}
-                {result.similarProperties?.length > 0 && (
-                  <div className="card border-dark-600">
-                    <h3 className="font-bold text-white mb-1">
-                      {form.intent === 'buy' ? '🏘️ Similar Properties in Your Budget' : '📊 Comparable Properties in Market'}
-                    </h3>
-                    <p className="text-dark-400 text-xs mb-4">
-                      Market range in {result.location}: ₹{result.marketSnapshot?.minPrice}L – ₹{result.marketSnapshot?.maxPrice}L &nbsp;|&nbsp; Avg: ₹{result.marketSnapshot?.avgPrice}L
-                    </p>
-                    <div className="space-y-2">
-                      {result.similarProperties.map((p, i) => (
-                        <div key={i} className="flex items-center justify-between bg-dark-700 rounded-xl px-4 py-3 border border-dark-600 text-sm">
-                          <div>
-                            <span className="text-white font-semibold">{p.bhk} BHK</span>
-                            <span className="text-dark-400 ml-2">·</span>
-                            <span className="text-dark-300 ml-2">{p.area?.toFixed(0)} sqft</span>
-                            <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${p.status === 'Ready to move' ? 'bg-green-900/40 text-green-400' : 'bg-yellow-900/40 text-yellow-400'}`}>{p.status}</span>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-primary-300 font-bold">₹{p.price}L</p>
-                            <p className="text-dark-500 text-xs">₹{p.pricePerSqft}/sqft</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                {/* 5. INVESTMENT SUMMARY REPORT */}
+                <div className="card bg-dark-800 border-primary-500/20">
+                  <h3 className="font-bold text-white mb-4 flex items-center gap-2">
+                    <span className="text-primary-400">📋</span> AI Investment Summary Report
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><span className="text-dark-400 block mb-1">Target Area</span><span className="text-white font-semibold">{result.location}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Forecast Horizon</span><span className="text-white font-semibold">{result.years} Years</span></div>
+                    <div><span className="text-dark-400 block mb-1">Action Recommendation</span><span className={`font-bold ${rec?.color}`}>{result.actionSignal}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Expected Appreciation</span><span className="text-primary-400 font-semibold">+{result.totalGainPercent}%</span></div>
+                    <div><span className="text-dark-400 block mb-1">Investment Outlook</span><span className="text-white font-semibold">{result.roiAnalysis?.[3]?.split(': ')[1] || 'Moderate'}</span></div>
+                    <div><span className="text-dark-400 block mb-1">Confidence Level</span><span className="text-white font-semibold">{result.marketConfidence}%</span></div>
+                    <div><span className="text-dark-400 block mb-1">Risk Profile</span><span className="text-white font-semibold">{result.riskLevel}</span></div>
+                    <div><span className="text-dark-400 block mb-1">AI Intelligence Score</span><span className="text-white font-semibold">{result.investmentScore}/100</span></div>
                   </div>
-                )}
+                </div>
 
-                {/* Compare results */}
                 {cmpResult && (
                   <div className="card border-dark-600">
-                    <h3 className="font-bold text-white mb-4">Area Comparison</h3>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={cmpResult}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                        <XAxis dataKey="location" tick={{ fontSize: 11, fill: '#a3a3a3' }} />
-                        <YAxis tick={{ fontSize: 11, fill: '#a3a3a3' }} />
+                    <h3 className="font-bold text-white mb-1">Comparative Market Analysis</h3>
+                    <p className="text-xs text-dark-400 mb-4">Benchmarking Historical CAGR vs Future Annualized Return</p>
+                    
+                    <ResponsiveContainer width="100%" height={260}>
+                      <BarChart data={cmpResult} margin={{ top: 20, right: 20, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" vertical={false} />
+                        <XAxis dataKey="location" tick={{ fontSize: 11, fill: '#a3a3a3' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: '#a3a3a3' }} tickFormatter={v=>`${v}%`} axisLine={false} tickLine={false} />
                         <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid #404040', borderRadius: 12, color: '#fff' }} />
-                        <Legend wrapperStyle={{ color: '#a3a3a3' }} />
-                        <Bar dataKey="compositeScore" name="Score /10" fill="#7c3aed" radius={[4,4,0,0]} />
-                        <Bar dataKey="growthRate" name="Growth %" fill="#f59e0b" radius={[4,4,0,0]} />
+                        <Legend wrapperStyle={{ color: '#a3a3a3', fontSize: '12px' }} />
+                        <Bar dataKey="cagr" name="Past CAGR (%)" fill="#3b82f6" radius={[4,4,0,0]} barSize={30} />
+                        <Bar dataKey="annualizedReturn" name="Future Predicted ROI (%)" fill="#7c3aed" radius={[4,4,0,0]} barSize={30} />
                       </BarChart>
                     </ResponsiveContainer>
-                    <div className="grid md:grid-cols-2 gap-3 mt-4">
+                    
+                    <div className="grid md:grid-cols-2 gap-3 mt-4 border-t border-dark-700 pt-4">
                       {cmpResult.map(r => {
-                        const m = recMeta[r.recommendation] || recMeta.wait;
+                        const m = recMeta[r.actionSignal] || recMeta['HOLD'];
                         return (
-                          <div key={r.location} className="bg-dark-700 rounded-xl p-4 border border-dark-600 text-sm">
-                            <div className="font-bold text-white mb-2">{r.location}</div>
-                            <div className="space-y-1 text-dark-300">
-                              <div className="flex justify-between"><span>Future:</span><span className="text-white">₹{r.futurePrice}L</span></div>
-                              <div className="flex justify-between"><span>Growth:</span><span className="text-white">{r.growthRate}% p.a.</span></div>
-                              <div className="flex justify-between"><span>Score:</span><span className="text-white">{r.compositeScore}/10</span></div>
-                              <div className="flex justify-between items-center"><span>Signal:</span>
-                                <span className={`text-xs font-bold ${m.color}`}>{m.icon} {m.label}</span>
+                          <div key={r.location} className={`bg-dark-800 rounded-xl p-4 border text-sm ${r.rank === 1 ? 'border-primary-500 shadow-lg shadow-primary-500/10' : 'border-dark-600'}`}>
+                            <div className="flex justify-between items-center mb-3">
+                               <div className="font-bold text-white text-base flex flex-col items-start">
+                                 {r.location} 
+                                 {r.rank === 1 && <span className="text-primary-400 text-[10px] mt-1 px-2 py-0.5 bg-primary-900/30 rounded-full border border-primary-500/30 uppercase tracking-wider">🏆 Best Growth Area</span>}
+                               </div>
+                               <span className="text-xs px-2 py-1 bg-dark-700 text-dark-300 rounded-lg">Rank #{r.rank}</span>
+                            </div>
+                            <div className="space-y-2 text-dark-300">
+                              <div className="flex justify-between"><span>Annualized Yield:</span><span className="text-white font-semibold">{r.annualizedReturn}%</span></div>
+                              <div className="flex justify-between"><span>Market Confidence:</span><span className="text-white">{r.confidence}%</span></div>
+                              <div className="flex justify-between items-center mt-2 pt-2 border-t border-dark-700"><span>Action:</span>
+                                <span className={`text-xs font-bold ${m.color}`}>{m.icon} {r.actionSignal || 'HOLD'}</span>
                               </div>
                             </div>
                           </div>
@@ -527,12 +563,11 @@ const RealEstate = () => {
 
             {step < 3 && (
               <div className="card border-dark-600 flex flex-col items-center justify-center py-20 text-center">
-                <div className="text-6xl mb-4">🏘️</div>
-                <h3 className="font-bold text-white text-lg mb-2">3 steps to your analysis</h3>
+                <div className="text-6xl mb-4 opacity-50">🤖</div>
+                <h3 className="font-bold text-white text-lg mb-2">Awaiting Parameters</h3>
                 <div className="text-dark-400 text-sm space-y-1">
-                  <p>① Pick a Chennai area</p>
-                  <p>② Tell us if you want to Buy or Sell</p>
-                  <p>③ Enter your budget & investment horizon</p>
+                  <p>Input your variables to trigger the XGBoost valuation engine.</p>
+                  <p>The time-series forecaster will map your property's 5-10 year trajectory.</p>
                 </div>
               </div>
             )}

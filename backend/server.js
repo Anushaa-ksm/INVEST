@@ -26,6 +26,7 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/realestate', require('./routes/realEstateRoutes'));
 app.use('/api/gold', require('./routes/goldRoutes'));
 app.use('/api/portfolio', require('./routes/portfolioRoutes'));
+app.use('/api/chat', require('./routes/chatbotRoutes'));
 
 // Health check
 app.get('/api/health', (req, res) => {
